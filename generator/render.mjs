@@ -19,10 +19,11 @@ const CACHE = process.env.RENDER_CACHE; // local iteration: reuse fetched data
 
 // Projects shown as cards. `repo` drives the activity line on each card.
 const PROJECTS = [
-  { name: "xyzelias-website", repo: "xyzelias-website", url: "open source", lang: "JavaScript", img: "site.webp",
+  { name: "xyzelias-website", repo: "xyzelias-website", url: "open source", lang: "JavaScript", img: "site.webp", w: 440, h: 248, ih: 248,
     text: ["A block world you scroll through,", "with themes that follow the seasons."] },
   { name: "Prismatic", repo: "prismatic-claude-statusline", url: "open source", lang: "JavaScript",
-    text: ["Gradient status line for Claude Code with a live config editor.", "One file, zero dependencies."] },
+    img: "prismatic.webp", w: 500, h: 118, ih: 67,
+    text: ["Gradient status line for Claude Code,", "with a live config editor.", "One file, zero dependencies."] },
 ];
 
 const STACK = [
@@ -250,10 +251,27 @@ const curve = (pts) => `M${f1(pts[0][0])},${f1(pts[0][1])}` + segments(pts);
 const svg = (w, h, body, fonts, title) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" aria-label="${esc(title)}"><title>${esc(title)}</title><style>${fontFace(fonts)}${BASE_CSS}${body.css || ""}@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>${body.svg}</svg>`;
 
-// Shared frame: every panel is one block, a top with an edge below it.
-function panel(T, W, H) {
-  return `<rect y="8" width="${W}" height="${H - 8}" rx="18" fill="${T.edge}"/><rect width="${W}" height="${H - 8}" rx="18" fill="${T.bg}"/>`;
+// No cards: everything floats on the page like the islands in my block world.
+const noise = (n) => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
+// The underside of an island: columns of earth that get thinner towards the ends, and a few blocks that broke loose.
+function crumble(T, x, y, w, depth, seed = 1, size = 20) {
+  const n = Math.round(w / size), s = w / n, top = mix(T.land[0], T.land[1], 0.5), low = T.night ? "#2a2358" : mix(T.side[1], T.land[1], 0.45);
+  let o = "";
+  for (let i = 0; i < n; i++) {
+    const c = 1 - Math.abs((i + 0.5) / n - 0.5) * 2;
+    const rows = Math.max(1, Math.round((depth / s) * (0.2 + 1.1 * Math.sqrt(c)) * (0.3 + 0.35 * noise(Math.floor(i / 3) * 5.3 + seed) + 0.45 * noise(i * 3.7 + seed))));
+    for (let j = 0; j < rows; j++) {
+      const col = mix(mix(top, low, Math.min(1, 0.35 + j / (depth / s))), "#ffffff", noise(i * 5.1 + j * 9.3 + seed) * 0.07);
+      o += `<rect x="${f1(x + i * s)}" y="${f1(y + j * s)}" width="${f1(s + 0.4)}" height="${f1(s + 0.4)}" fill="${col}"/>`;
+    }
+    if (noise(i * 7.7 + seed) > 0.62) {
+      const q = s * (0.3 + 0.35 * noise(i + seed * 3)), yy = y + (rows + 0.8 + noise(i * 2.3 + seed) * 1.6) * s;
+      o += `<rect class="f" style="animation-delay:${(-noise(i + seed) * 6).toFixed(1)}s" x="${f1(x + (i + 0.3) * s)}" y="${f1(yy)}" width="${f1(q)}" height="${f1(q)}" fill="${mix(top, low, 0.6)}"/>`;
+    }
+  }
+  return o;
 }
+const FLOAT = `.f{animation:bob 6s ease-in-out infinite}@keyframes bob{50%{transform:translateY(-6px)}}`;
 const head = (T, x, title, sub, size = 32) =>
   `<text x="${x}" y="58" class="s" font-size="${size}" fill="${T.ink}">${esc(title)}</text>` +
   (sub ? `<text x="${x}" y="84" class="m" font-size="14" fill="${T.soft}">${esc(sub)}</text>` : "");
@@ -261,27 +279,26 @@ const head = (T, x, title, sub, size = 32) =>
 // ── hero: my website's world, built from commits ─────────────────────────
 // Every stack of blocks is one week. Four rows of thirteen, newest in front.
 function hero(T, A) {
-  const W = 860, H = 440, stage = 352, cols = 13, cw = W / cols;
+  const W = 860, H = 560, cut = 430, stage = 344, cols = 13, cw = W / cols;
   const max = Math.max(1, ...A.weeks);
-  const noise = (n) => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
   let land = "";
   for (let row = 0; row < 4; row++) {
-    const near = row / 3, base = 262 + row * 27;
+    const near = row / 3, base = 258 + row * 26;
     let stacks = "";
     for (let c = 0; c < cols; c++) {
       const n = A.weeks[row * cols + c], h = Math.round((n ? 10 + (Math.log1p(n) / Math.log1p(max)) ** 1.5 * (112 - row * 14) : 3) / 6) * 6;
       const col = mix(mix(T.land[0], T.land[1], noise(row * 31 + c)), T.sky[3], 0.62 - near * 0.52);
       const x = c * cw, y = base - h, side = mix(col, T.night ? "#140f33" : "#6b4a8c", 0.24);
-      stacks += `<rect x="${f1(x)}" y="${y}" width="${f1(cw + 0.4)}" height="${H - y}" fill="${side}"/>` +
+      stacks += `<rect x="${f1(x)}" y="${y}" width="${f1(cw + 0.4)}" height="${cut - y}" fill="${side}"/>` +
         `<rect x="${f1(x)}" y="${y}" width="${f1(cw + 0.4)}" height="${7 + row * 2}" fill="${col}"/>` +
-        `<rect x="${f1(x)}" y="${y}" width="1.2" height="${H - y}" fill="${mix(col, "#ffffff", 0.35)}" opacity=".35"/>`;
+        `<rect x="${f1(x)}" y="${y}" width="1.2" height="${cut - y}" fill="${mix(col, "#ffffff", 0.35)}" opacity=".35"/>`;
     }
     land += `<g class="r" style="animation-delay:${(row * 0.12).toFixed(2)}s">${stacks}</g>`;
   }
   // flat stage in front, with a grid that runs towards the horizon
   const floor = mix(T.land[0], T.land[1], 0.5), grid = mix(floor, "#ffffff", 0.45);
   let lines = "";
-  for (let i = -14; i <= 14; i++) lines += `<path d="M${430 + i * 58},${stage}L${430 + i * 128},${H}" stroke="${grid}" stroke-width="1.2" opacity=".5"/>`;
+  for (let i = -14; i <= 14; i++) lines += `<path d="M${430 + i * 58},${stage}L${430 + i * 118},${cut}" stroke="${grid}" stroke-width="1.2" opacity=".5"/>`;
   for (const y of [stage + 9, stage + 25, stage + 50]) lines += `<path d="M0,${y}H${W}" stroke="${grid}" stroke-width="1.2" opacity=".5"/>`;
 
   let stars = "";
@@ -305,19 +322,18 @@ function hero(T, A) {
     css: `.r{animation:rise 1s cubic-bezier(.22,1,.36,1) both}@keyframes rise{from{transform:translateY(60px)}}` +
       `.f{animation:bob 6s ease-in-out infinite}@keyframes bob{50%{transform:translateY(-7px)}}` +
       `.pulse{animation:p 2.4s ease-in-out infinite}@keyframes p{50%{opacity:.35}}`,
-    svg: `<defs><clipPath id="c"><rect width="${W}" height="${H}" rx="18"/></clipPath>` +
+    svg: `<defs><clipPath id="c"><path d="M0,${cut}V18A18,18 0 0 1 18,0H${W - 18}A18,18 0 0 1 ${W},18V${cut}Z"/></clipPath>` +
       `<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">${T.sky.map((c, i) => `<stop offset="${[0, 0.25, 0.5, 0.68][i]}" stop-color="${c}"/>`).join("")}</linearGradient>` +
       `<linearGradient id="sun" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${T.sun[0]}"/><stop offset="1" stop-color="${T.sun[1]}"/></linearGradient>` +
       `<linearGradient id="name" x1="0" y1="0" x2="0" y2="1"><stop offset=".2" stop-color="#ffffff"/><stop offset="1" stop-color="#ffdcb4"/></linearGradient>` +
-      `<radialGradient id="halo"><stop offset=".25" stop-color="${T.night ? "#aab0ff" : T.sun[0]}" stop-opacity=".34"/><stop offset="1" stop-color="${T.night ? "#aab0ff" : T.sun[0]}" stop-opacity="0"/></radialGradient>` +
-      `<radialGradient id="shade"><stop offset="0" stop-color="#1e1230" stop-opacity=".55"/><stop offset="1" stop-color="#1e1230" stop-opacity="0"/></radialGradient></defs>` +
+      `<radialGradient id="halo"><stop offset=".25" stop-color="${T.night ? "#aab0ff" : T.sun[0]}" stop-opacity=".34"/><stop offset="1" stop-color="${T.night ? "#aab0ff" : T.sun[0]}" stop-opacity="0"/></radialGradient>` + `</defs>` +
       `<g clip-path="url(#c)"><rect width="${W}" height="${H}" fill="url(#sky)"/>${stars}${orb}${land}` +
-      `<rect y="${stage}" width="${W}" height="${H - stage}" fill="${floor}"/>${lines}${floats}` +
-      `<ellipse cx="652" cy="416" rx="54" ry="7" fill="url(#shade)"/><image x="596" y="236" width="111" height="183" href="${image("character.webp")}"/></g>` +
+      `<rect y="${stage}" width="${W}" height="${cut - stage}" fill="${floor}"/>${lines}${floats}` +
+      `</g>` + crumble(T, 0, cut, W, 104, 4) +
       name +
       `<text x="38" y="143" class="m" font-size="20" fill="${T.sky[0] === SEASONS.easter.day[0] ? "#2c2360" : "#fff6ea"}">I build things and put them online.</text>` +
-      `<rect x="34" y="391" width="${f1(pw)}" height="32" rx="10" fill="#171029"/><rect x="34" y="386" width="${f1(pw)}" height="32" rx="10" fill="#2b2045"/>` +
-      `<rect x="47" y="397.500" width="9" height="9" rx="2.200" fill="${T.rose}" class="pulse"/><text x="66" y="406.500" class="m" font-size="13" fill="#fff6ea">${esc(lastText)}</text>`,
+      `<rect x="34" y="379" width="${f1(pw)}" height="32" rx="10" fill="#171029"/><rect x="34" y="374" width="${f1(pw)}" height="32" rx="10" fill="#2b2045"/>` +
+      `<rect x="47" y="385.5" width="9" height="9" rx="2.200" fill="${T.rose}" class="pulse"/><text x="66" y="394.5" class="m" font-size="13" fill="#fff6ea">${esc(lastText)}</text>`,
   }, ["name", "text"], `XyzElias. A block world built from ${A.total} commits, one stack per week.`);
 }
 
@@ -384,132 +400,127 @@ function rhythm(T, A, langs, now) {
 
   return svg(W, H, {
     css: `.b{transform-origin:${cx}px ${cy}px;animation:grow .9s cubic-bezier(.2,.7,.2,1) both}@keyframes grow{from{transform:scale(.35);opacity:0}}`,
-    svg: panel(T, W, H) +
-      `<circle cx="${cx}" cy="${cy}" r="${r1}" fill="none" stroke="${T.line}" stroke-dasharray="1 5"/>` +
-      `<circle cx="${cx}" cy="${cy}" r="${r0}" fill="none" stroke="${T.line}"/>` +
+    svg: `<circle cx="${cx}" cy="${cy}" r="${r1}" fill="none" stroke="${T.line}" stroke-dasharray="1 5"/>` +
+      `<defs><radialGradient id="ha"><stop offset=".3" stop-color="${T.night ? "#aab0ff" : T.sun[0]}" stop-opacity=".38"/><stop offset="1" stop-color="${T.night ? "#aab0ff" : T.sun[0]}" stop-opacity="0"/></radialGradient>` +
+      `<linearGradient id="su" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${T.night ? "#ffffff" : T.sun[0]}"/><stop offset="1" stop-color="${T.night ? "#cfd0ff" : T.sun[1]}"/></linearGradient></defs>` +
+      `<circle cx="${cx}" cy="${cy}" r="175" fill="url(#ha)"/><circle cx="${cx}" cy="${cy}" r="${r0 - 4}" fill="url(#su)"/>` +
       bars + ticks +
-      `<text x="${cx}" y="${cy + 6}" text-anchor="middle" class="s" font-size="26" fill="${T.ink}">${max}</text>` +
-      `<text x="${cx}" y="${cy + 21}" text-anchor="middle" class="m" font-size="11" fill="${T.mute}">best week</text>` +
+      `<text x="${cx}" y="${cy + 6}" text-anchor="middle" class="s" font-size="30" fill="#2a1c3a">${max}</text>` +
+      `<text x="${cx}" y="${cy + 21}" text-anchor="middle" class="m" font-size="12" fill="#4a3560">best week</text>` +
       `<text x="${X}" y="68" class="s" font-size="42" fill="${T.ink}">${esc(verdict)}</text>` +
       `<text x="${X}" y="98" class="m" font-size="14" fill="${T.soft}">The ring is my year, one bar per week, clockwise.</text>` +
       `<text x="${X}" y="116" class="m" font-size="14" fill="${T.soft}">Best week: ${max} commits, starting ${+bp.day} ${MONTHS[+bp.month - 1]}. Busiest on ${names[peakDay]}.</text>` +
       `<text x="${X}" y="134" class="m" font-size="14" fill="${T.violet}">Committed something in ${activeWeeks} of the last 52 weeks.</text>` +
-      `<line x1="${X}" y1="158" x2="${W - 36}" y2="158" stroke="${T.line}"/>` +
       stat(X, A.total, "commits, last 12 months") +
       stat(X + 168, A.activeDays, "days with commits") +
       stat(X + 310, A.longest, "day best streak") +
-      `<line x1="${X}" y1="258" x2="${W - 36}" y2="258" stroke="${T.line}"/>` +
       `<text x="${X}" y="282" class="m" font-size="13" fill="${T.mute}">what my repos are written in, by size</text>` +
       bar + legend,
   }, ["display", "text"], `My year in commits: ${verdict} ${A.total} commits in twelve months, best week ${max}.`);
 }
 
-// ── lines added and removed per week ─────────────────────────────────────
+// ── lines added and removed per week: a skyline and its reflection ───────
 function lines(T, A) {
-  const W = 420, H = 270;
-  const x0 = 28, x1 = W - 28, mid = 172, up = 62, down = 50;
+  const W = 860, H = 330;
+  const mid = 226, up = 128, bw = W / 52, q = 8;
   const peak = Math.max(1, ...A.churn.a, ...A.churn.d);
-  const bw = (x1 - x0) / 52;
-  let bars = "";
+  const tall = (v) => (v ? Math.max(1, Math.round((Math.sqrt(v / peak) * up) / q)) * q : 0);
+  let city = "", water = "";
   for (let i = 0; i < 52; i++) {
-    const x = x0 + i * bw;
-    const ha = Math.sqrt(A.churn.a[i] / peak) * up;
-    const hd = Math.sqrt(A.churn.d[i] / peak) * up;
-    if (ha) bars += `<rect x="${f1(x)}" y="${f1(mid - 2 - ha)}" width="${f1(bw - 2)}" height="${f1(ha)}" rx="1.5" fill="url(#ga)"/>`;
-    if (hd) bars += `<rect x="${f1(x)}" y="${f1(mid + 2)}" width="${f1(bw - 2)}" height="${f1(Math.min(hd, down))}" rx="1.5" fill="${T.violet}" fill-opacity=".75"/>`;
+    const x = i * bw, ha = tall(A.churn.a[i]), hd = Math.min(tall(A.churn.d[i]), 88);
+    const col = ramp(T, 1 - i / 51), dark = mix(col, T.night ? "#140f33" : "#6b2a5c", 0.3);
+    if (ha) {
+      city += `<g class="u" style="animation-delay:${(i * 0.012).toFixed(2)}s"><rect x="${f1(x)}" y="${mid - ha}" width="${f1(bw + 0.3)}" height="${ha}" fill="${dark}"/><rect x="${f1(x)}" y="${mid - ha}" width="${f1(bw + 0.3)}" height="6" fill="${col}"/>`;
+      // a lit window here and there
+      for (let j = 2; j < ha / q - 1; j += 2) if (noise(i * 3.1 + j * 1.7) > 0.6) city += `<rect x="${f1(x + bw / 2 - 2)}" y="${mid - ha + j * q}" width="4" height="4" fill="${T.night ? "#ffd98a" : "#fff3d6"}" opacity=".85"/>`;
+      city += `</g>`;
+    }
+    for (let j = 0; j < hd / q; j++) water += `<rect x="${f1(x + 1)}" y="${mid + 5 + j * q}" width="${f1(bw - 2)}" height="4" rx="2" fill="${col}" opacity="${f1(Math.max(0.12, 0.75 - j * 0.07))}"/>`;
   }
   const add = A.churn.a.reduce((a, b) => a + b, 0), del = A.churn.d.reduce((a, b) => a + b, 0);
   return svg(W, H, {
-    svg: panel(T, W, H) +
-      `<defs><linearGradient id="ga" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="${T.rose}"/><stop offset="1" stop-color="${T.ember}"/></linearGradient></defs>` +
-      head(T, 28, "Lines of code", "added and deleted per week", 34) +
-      `<text x="${x1}" y="58" text-anchor="end" class="s" font-size="28" fill="${T.ember}">+${k(add)}</text>` +
-      `<text x="${x1}" y="84" text-anchor="end" class="m" font-size="14" fill="${T.violet}">−${k(del)}</text>` +
-      bars +
-      `<line x1="${x0}" y1="${mid}" x2="${x1}" y2="${mid}" stroke="${T.line}"/>` +
-      `<text x="${x0}" y="${H - 22}" class="m" font-size="12.5" fill="${T.mute}">Deleting code counts too. Mostly.</text>`,
+    css: `.u{transform-box:fill-box;transform-origin:bottom;animation:up .8s cubic-bezier(.2,.7,.2,1) both}@keyframes up{from{transform:scaleY(0)}}`,
+    svg: head(T, 4, "Lines of code", "a year of building, one tower per week, and what I deleted mirrored below", 42) +
+      `<text x="4" y="124" class="s" font-size="30" fill="${T.ember}">+${k(add)}</text><text x="${20 + `+${k(add)}`.length * 14}" y="124" class="s" font-size="30" fill="${T.violet}">−${k(del)}</text>` +
+      city + `<rect y="${mid}" width="${W}" height="2.5" rx="1" fill="${mix(T.land[0], T.land[1], 0.5)}"/>` + water,
   }, ["display", "text"], `Lines of code: ${add} added and ${del} deleted in twelve months.`);
 }
 
-// ── the last 30 days, compared with the 30 before ────────────────────────
+// ── the last 30 days as stacks of blocks ─────────────────────────────────
 function recent(T, A) {
-  const W = 420, H = 270;
-  const x0 = 28, x1 = W - 28, base = 214, maxH = 96;
+  const W = 860, H = 248;
+  const x0 = 300, base = 176, q = 13, bw = (W - x0) / 30;
   const now30 = A.recent.slice(30), prev30 = A.recent.slice(0, 30);
   const sum = (a) => a.reduce((s, d) => s + d.n, 0);
   const cur = sum(now30), prev = sum(prev30);
   const peak = Math.max(1, ...now30.map((d) => d.n));
-  const bw = (x1 - x0) / 30;
   let bars = "";
   now30.forEach((d, i) => {
-    const h = d.n ? 4 + (d.n / peak) * maxH : 2;
-    const today = i === 29;
-    const col = d.n ? ramp(T, 1 - i / 29) : T.line;
-    bars += `<rect class="d" style="animation-delay:${(i * 0.02).toFixed(2)}s" x="${f1(x0 + i * bw)}" y="${f1(base - h)}" width="${f1(bw - 3)}" height="${f1(h)}" rx="2" fill="${col}"${today ? ` stroke="${T.ink}" stroke-width="1"` : ""}/>`;
-    if (d.n === peak && d.n > 0) bars += `<text x="${f1(x0 + i * bw + (bw - 3) / 2)}" y="${f1(base - h - 6)}" text-anchor="middle" class="m" font-size="12" fill="${T.soft}">${d.n}</text>`;
+    const x = x0 + i * bw, n = d.n ? Math.max(1, Math.round(Math.sqrt(d.n / peak) * 10)) : 0, col = ramp(T, 1 - i / 29);
+    if (!n) bars += `<rect x="${f1(x + 5)}" y="${base - 5}" width="5" height="5" rx="1" fill="${T.line}"/>`;
+    for (let j = 0; j < n; j++) {
+      const c = mix(col, "#ffffff", noise(i * 2.9 + j) * 0.12), y = base - (j + 1) * q;
+      bars += `<g class="d" style="animation-delay:${(i * 0.018 + j * 0.03).toFixed(2)}s"><rect x="${f1(x)}" y="${y}" width="${f1(bw - 3)}" height="${q - 1}" rx="2" fill="${mix(c, "#2a1250", 0.35)}"/><rect x="${f1(x)}" y="${y}" width="${f1(bw - 3)}" height="${q - 4}" rx="2" fill="${c}"/></g>`;
+    }
+    if (d.n === peak && d.n > 0) bars += `<text x="${f1(x + (bw - 3) / 2)}" y="${base - n * q - 8}" text-anchor="middle" class="m" font-size="13" fill="${T.soft}">${d.n}</text>`;
   });
   const delta = prev ? Math.round(((cur - prev) / prev) * 100) : 0;
-  const trend = !prev ? "nothing to compare with yet" : delta >= 0 ? `up ${delta}% on the 30 days before` : `down ${-delta}% on the 30 days before`;
-  const d0 = parts(now30[0].date), d1 = parts(now30[29].date);
+  const trend = !prev ? "nothing to compare with yet" : delta >= 0 ? `up ${delta}% on the 30 before` : `down ${-delta}% on the 30 before`;
+  const d0 = parts(now30[0].date);
   return svg(W, H, {
-    css: `.d{transform-box:fill-box;transform-origin:bottom;animation:up .7s cubic-bezier(.2,.7,.2,1) both}@keyframes up{from{transform:scaleY(0)}}`,
-    svg: panel(T, W, H) +
-      head(T, 28, "Last 30 days", trend, 34) +
-      `<text x="${x1}" y="58" text-anchor="end" class="s" font-size="28" fill="${T.ink}">${cur}</text>` +
-      `<text x="${x1}" y="84" text-anchor="end" class="m" font-size="14" fill="${T.mute}">commits</text>` +
-      bars +
-      `<text x="${x0}" y="${H - 22}" class="m" font-size="12.5" fill="${T.mute}">${+d0.day} ${MONTHS[+d0.month - 1]}</text>` +
-      `<text x="${x1}" y="${H - 22}" text-anchor="end" class="m" font-size="12.5" fill="${T.mute}">today, ${+d1.day} ${MONTHS[+d1.month - 1]}</text>`,
+    css: `.d{animation:drop .5s cubic-bezier(.3,1.3,.5,1) both}@keyframes drop{from{transform:translateY(-26px);opacity:0}}${FLOAT}`,
+    svg: `<text x="4" y="70" class="s" font-size="42" fill="${T.ink}">Last 30 days</text>` +
+      `<text x="4" y="126" class="s" font-size="50" fill="${T.ember}">${cur}</text><text x="${14 + String(cur).length * 23}" y="126" class="m" font-size="14" fill="${T.mute}">commits</text>` +
+      `<text x="4" y="152" class="m" font-size="14" fill="${T.soft}">${trend}</text>` +
+      bars + `<rect x="${x0 - 8}" y="${base}" width="${W - x0 + 8}" height="7" fill="${mix(T.land[0], T.land[1], 0.5)}"/>` + crumble(T, x0 - 8, base + 7, W - x0 + 8, 34, 11, 11) +
+      `<text x="4" y="176" class="m" font-size="13" fill="${T.mute}">since ${+d0.day} ${MONTHS[+d0.month - 1]}</text>`,
   }, ["display", "text"], `Last 30 days: ${cur} commits, ${trend}.`);
 }
 
-// ── project card with its own activity line ──────────────────────────────
+// ── project: a picture on its own floating island, text next to it ───────
 function card(T, P, A, stars, i) {
-  const W = 860, H = 206;
+  const pw = P.w, ph = P.h, W = 860, py = Math.max(0, Math.round(80 - ph / 2)), H = Math.max(214, py + ph + 92);
+  const flip = i % 2, px = flip ? W - pw : 0, X = flip ? 4 : pw + 40, wide = W - pw - 44;
   const weeks = A.perRepoWeek[P.repo] || new Array(52).fill(0);
-  const sm = smooth(weeks, 1.1);
-  const peak = Math.max(1, ...sm);
-  const pic = P.img ? 268 : 0; // room for a picture on the right
-  const x0 = 28, x1 = W - 28 - (pic ? pic + 26 : 0), base = 152, amp = 30;
-  const pts = sm.map((v, j) => [x0 + ((x1 - x0) * j) / 51, base - Math.sqrt(v / peak) * amp]);
-  const line = curve(pts);
+  const sm = smooth(weeks, 1.1), peak = Math.max(1, ...sm);
+  const cy = py + Math.round((ph + 14) / 2), base = cy + 78, amp = 28;
+  const line = curve(sm.map((v, j) => [X + (wide * j) / 51, base - Math.sqrt(v / peak) * amp]));
   const total = weeks.reduce((a, b) => a + b, 0);
-  const starTxt = stars ? `  ★ ${stars}` : "";
+  const facts = [P.lang, stars ? `★ ${stars}` : "", total ? `${total} commit${total === 1 ? "" : "s"} in 12 months` : "brand new"].filter(Boolean).join("  ·  ");
   return svg(W, H, {
-    svg: panel(T, W, H) +
-      `<defs><linearGradient id="h" x1="0" x2="1"><stop offset="0" stop-color="${T.violet}"/><stop offset=".5" stop-color="${T.rose}"/><stop offset="1" stop-color="${T.ember}"/></linearGradient>` +
-      `<linearGradient id="f" x1="0" y1="${base - amp}" x2="0" y2="${base}" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="${T.rose}" stop-opacity=".22"/><stop offset="1" stop-color="${T.rose}" stop-opacity="0"/></linearGradient></defs>` +
-      `<text x="28" y="50" class="s" font-size="40" fill="${T.ink}">${esc(P.name)}</text>` +
-      `<text x="${x1}" y="46" text-anchor="end" class="m" font-size="13" fill="${T.mute}">${esc(P.url)} ↗</text>` +
-      `<text x="28" y="78" class="m" font-size="14" fill="${T.soft}">${esc(P.text[0])}</text>` +
-      `<text x="28" y="98" class="m" font-size="14" fill="${T.soft}">${esc(P.text[1])}</text>` +
-      `<path d="${line}L${x1},${base}L${x0},${base}Z" fill="url(#f)"/>` +
-      `<path d="${line}" fill="none" stroke="url(#h)" stroke-width="1.6"/>` +
-      `<line x1="${x0}" y1="${base}" x2="${x1}" y2="${base}" stroke="${T.line}"/>` +
-      `<text x="28" y="180" class="m" font-size="12.5" fill="${T.mute}">${esc(P.lang + starTxt)}</text>` +
-      `<text x="${x1}" y="180" text-anchor="end" class="m" font-size="12.5" fill="${T.mute}">${total ? `${total} commit${total === 1 ? "" : "s"} in 12 months` : "brand new"}</text>` +
-      (pic ? `<clipPath id="pc"><rect x="${W - 28 - pic}" y="24" width="${pic}" height="151" rx="10"/></clipPath><rect x="${W - 28 - pic}" y="30" width="${pic}" height="151" rx="10" fill="${T.edge}"/><image x="${W - 28 - pic}" y="24" width="${pic}" height="151" clip-path="url(#pc)" href="${image(P.img)}"/>` : ""),
+    css: FLOAT,
+    svg: `<defs><linearGradient id="h" x1="0" x2="1"><stop offset="0" stop-color="${T.violet}"/><stop offset=".5" stop-color="${T.rose}"/><stop offset="1" stop-color="${T.ember}"/></linearGradient>` +
+      `<clipPath id="pc"><path d="M${px},${ph}V12a12,12 0 0 1 12,-12H${px + pw - 12}a12,12 0 0 1 12,12V${ph}Z"/></clipPath></defs>` +
+      `<g transform="translate(0,${py})"><g clip-path="url(#pc)"><rect x="${px}" width="${pw}" height="${ph}" fill="#0d0b16"/><image x="${px}" y="${(ph - P.ih) / 2}" width="${pw}" height="${P.ih}" href="${image(P.img)}"/></g>` +
+      `<rect x="${px - 0}" y="${ph}" width="${pw}" height="9" fill="${mix(T.land[0], T.land[1], 0.5)}"/>` + crumble(T, px, ph + 9, pw, 52, 20 + i * 7, 16) + `</g>` +
+      `<text x="${X}" y="${cy - 44}" class="s" font-size="42" fill="${T.ink}">${esc(P.name)}</text>` +
+      P.text.map((t, j) => `<text x="${X}" y="${cy - 14 + j * 21}" class="m" font-size="15" fill="${T.soft}">${esc(t)}</text>`).join("") +
+      `<path d="${line}" fill="none" stroke="url(#h)" stroke-width="2.5" stroke-linecap="round"/>` +
+      `<text x="${X}" y="${base + 26}" class="m" font-size="13" fill="${T.mute}">${esc(facts)}</text>` +
+      `<text x="${X + wide}" y="${base + 26}" text-anchor="end" class="m" font-size="13" fill="${T.ember}">open ↗</text>`,
   }, ["display", "text"], `${P.name}: ${P.text.join(" ")}`);
 }
 
-// ── stack ────────────────────────────────────────────────────────────────
+// ── stack: a wall, laid brick by brick ───────────────────────────────────
 function stack(T) {
-  const W = 860, H = 236;
-  let rows = "";
+  const W = 860, H = 278, h = 38, gap = 4;
+  let rows = "", n = 0;
   STACK.forEach(([label, items], r) => {
-    const y = 112 + r * 38;
-    rows += `<text x="36" y="${y + 5}" class="m" font-size="17" fill="${T.soft}">${esc(label)}</text>`;
-    let x = 150;
+    const y = 88 + r * (h + gap), start = 118 + [0, 26, 8][r % 3];
+    rows += `<text x="4" y="${y + 24}" class="m" font-size="16" fill="${T.soft}">${esc(label)}</text>`;
+    let x = start;
     items.forEach((item, j) => {
-      const w = item.length * 7.2 + 24;
-      const col = ramp(T, j / Math.max(1, items.length - 1));
-      rows += `<rect x="${f1(x)}" y="${y - 11}" width="${f1(w)}" height="29" rx="8" fill="${mix(col, "#1a1033", 0.42)}"/><rect x="${f1(x)}" y="${y - 15}" width="${f1(w)}" height="29" rx="8" fill="${col}"/>` +
-        `<text x="${f1(x + w / 2)}" y="${y + 4}" text-anchor="middle" class="m" font-size="14" fill="#1d1233">${esc(item)}</text>`;
-      x += w + 8;
+      const w = item.length * 8 + 34, col = ramp(T, Math.min(1, x / 760));
+      rows += `<g class="k" style="animation-delay:${(n++ * 0.045).toFixed(2)}s"><rect x="${f1(x)}" y="${y}" width="${f1(w)}" height="${h}" rx="4" fill="${mix(col, "#1a1033", 0.42)}"/><rect x="${f1(x)}" y="${y}" width="${f1(w)}" height="${h - 6}" rx="4" fill="${col}"/><rect x="${f1(x + 4)}" y="${y + 2}" width="${f1(w - 8)}" height="2" rx="1" fill="#ffffff" opacity=".35"/>` +
+        `<text x="${f1(x + w / 2)}" y="${y + 21}" text-anchor="middle" class="m" font-size="15" fill="#1d1233">${esc(item)}</text></g>`;
+      x += w + gap;
     });
   });
+  const y = 88 + STACK.length * (h + gap);
   return svg(W, H, {
-    svg: panel(T, W, H) + head(T, 36, "What I reach for", "") + rows,
+    css: `.k{animation:lay .5s cubic-bezier(.3,1.3,.5,1) both}@keyframes lay{from{transform:translateY(-30px);opacity:0}}${FLOAT}`,
+    svg: `<text x="4" y="54" class="s" font-size="42" fill="${T.ink}">What I reach for</text>` + rows +
+      `<rect x="110" y="${y}" width="712" height="7" fill="${mix(T.land[0], T.land[1], 0.5)}"/>` + crumble(T, 110, y + 7, 712, 38, 31, 11),
   }, ["display", "text"], `Stack: ${STACK.map(([l, i]) => `${l}: ${i.join(", ")}`).join(". ")}.`);
 }
 
@@ -525,25 +536,23 @@ else {
 }
 const A = analyse(data, now);
 mkdirSync(OUT, { recursive: true });
-// Transparent margin around each panel so the README gets even gaps between
-// them. Half-width panels are 430 wide in total so they scale like the 860s.
-const GAP = 10;
-function frame(svgText, side) {
+// Some air above and below, so the sections breathe.
+const GAP = 16;
+function frame(svgText) {
   const [, w, h] = svgText.match(/viewBox="0 0 (\d+) (\d+)"/).map(Number);
-  const l = side === "right" ? GAP : 0, r = side === "left" ? GAP : 0;
-  const W = w + l + r, H = h + 2 * GAP;
+  const W = w, H = h + 2 * GAP;
   return svgText
     .replace(/viewBox="[^"]*" width="\d+" height="\d+"/, `viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"`)
-    .replace("</style>", `</style><g transform="translate(${l},${GAP})">`)
+    .replace("</style>", `</style><g transform="translate(0,${GAP})">`)
     .replace(/<\/svg>$/, "</g></svg>");
 }
 const pick = process.env.SEASON || season(now); // SEASON=halloween to preview another one
 for (const [name, T] of Object.entries(themes(SEASONS[pick]))) {
-  const out = (file, body, side) => writeFileSync(join(OUT, `${file}-${name}.svg`), file === "hero" ? body : frame(body, side));
+  const out = (file, body) => writeFileSync(join(OUT, `${file}-${name}.svg`), file === "hero" ? body : frame(body));
   out("hero", hero(T, A));
   out("rhythm", rhythm(T, A, data.languages, now));
-  out("lines", lines(T, A), "left");
-  out("recent", recent(T, A), "right");
+  out("lines", lines(T, A));
+  out("recent", recent(T, A));
   out("stack", stack(T));
   PROJECTS.forEach((P, i) => out(`project-${i + 1}`, card(T, P, A, data.stars[P.repo], i)));
 }
