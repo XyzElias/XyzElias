@@ -2,7 +2,7 @@
 
 I build things for the web, for Minecraft servers and for my own terminal. Most nights it means another side project.
 
-[Discord](https://discord.com/users/545590902135980035) &nbsp;/&nbsp; [Instagram](https://instagram.com/xyzelias) &nbsp;/&nbsp; [TikTok](https://www.tiktok.com/@xyzelias)
+[hey@xyzelias.dev](mailto:hey@xyzelias.dev) &nbsp;/&nbsp; [Discord](https://discord.com/users/545590902135980035) &nbsp;/&nbsp; [Instagram](https://instagram.com/xyzelias) &nbsp;/&nbsp; [TikTok](https://www.tiktok.com/@xyzelias)
 
 <br/>
 
